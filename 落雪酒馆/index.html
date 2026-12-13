@@ -1,0 +1,1475 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>落雪酒馆</title>
+<style>
+:root{
+  --bg:#070c15;
+  --ink:#e9eff8;
+  --muted:#8fa0b6;
+  --cold:#a9c9e6;
+  --cold-dim:#6f8ba6;
+  --warm:#e7b273;
+  --line:rgba(169,201,230,.18);
+  --panel:rgba(13,22,35,.94);
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+html,body{height:100%;overflow:hidden;background:#03060a;}
+body{
+  background:#000;color:var(--ink);
+  font-family:"Noto Sans SC","PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",system-ui,sans-serif;
+  user-select:none;-webkit-user-select:none;
+  touch-action:manipulation;
+  display:flex;align-items:center;justify-content:center;
+}
+#stage{
+  position:relative;width:100vw;height:100vh;height:100dvh;
+  max-width:520px;overflow:hidden;background:#03060a;
+  box-shadow:0 0 80px rgba(0,0,0,.9);
+}
+@media (min-width:760px){
+  #stage{height:min(100vh, 900px);border-radius:18px;}
+}
+/* 画幅外的氛围延展（同一场景的虚化铺底，消除黑边） */
+#ambient{
+  position:absolute;inset:-60px;z-index:0;
+  background-position:center;background-size:cover;
+  filter:blur(34px) brightness(.52) saturate(.85);
+  transform:scale(1.12);
+  transition:opacity 1s;
+  opacity:.85;
+}
+#stage.scene-cafe #ambient{background-image:url("assets/tavern.jpg");}
+#stage.scene-street #ambient{
+  background:linear-gradient(180deg,#05090f 0%,#0c1725 45%,#182635 100%);
+}
+#stage.scene-none #ambient{
+  background:radial-gradient(ellipse at 50% 45%, #16212f 0%, #04070c 80%);
+}
+
+/* 完整画幅：3:4，尺寸由 JS 计算，保证画面不被裁切、点击区域与画面严格对应 */
+#frame{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  overflow:hidden;background:#05080e;z-index:1;
+  box-shadow:0 0 60px 10px rgba(0,0,0,.75), 0 0 1px rgba(169,201,230,.35);
+}
+#frame::after{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  box-shadow:inset 0 0 70px rgba(0,0,0,.55);
+}
+
+/* ---------- 背景 ---------- */
+#bg{position:absolute;inset:0;background-size:cover;background-position:center;transition:filter .8s, opacity .8s, transform 1.2s;}
+#bg.cafe{background-image:url("assets/tavern.jpg");filter:saturate(.82) brightness(.72) contrast(1.05);}
+#bg.cafe.deep{filter:saturate(.7) brightness(.6) contrast(1.06) blur(1.2px);transform:scale(1.04);}
+#bg.street{
+  background-image:none;
+  background:
+    radial-gradient(circle at 18% 78%, rgba(255,186,110,.16), transparent 32%),
+    radial-gradient(circle at 76% 70%, rgba(255,178,100,.13), transparent 28%),
+    radial-gradient(circle at 50% 118%, rgba(140,180,220,.16), transparent 55%),
+    linear-gradient(180deg,#05090f 0%,#0b1420 38%,#14202e 68%,#1d2b3a 100%);
+}
+#bg.none{background:radial-gradient(ellipse at 50% 40%, #16212f 0%, #05090f 78%);}
+#veil{
+  position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(ellipse at 50% 45%, transparent 38%, rgba(2,5,10,.82) 100%);
+}
+#snow{position:absolute;inset:0;pointer-events:none;z-index:2;}
+
+/* ---------- 顶部 ---------- */
+#hud{
+  position:absolute;top:0;left:0;right:0;z-index:30;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:14px 16px;transition:opacity .4s;
+  background:linear-gradient(180deg, rgba(3,7,13,.72), transparent);
+}
+#sceneTitle{font-size:13px;letter-spacing:3px;color:var(--cold);opacity:.86;}
+#nav{display:flex;gap:7px;}
+#nav button{
+  background:rgba(12,22,36,.72);border:1px solid var(--line);color:var(--cold);
+  font-size:11.5px;letter-spacing:1px;padding:6px 9px;border-radius:8px;
+  backdrop-filter:blur(6px);cursor:pointer;position:relative;transition:.2s;
+  font-family:inherit;
+}
+#nav button:active{transform:scale(.94);}
+#nav button .dot{
+  position:absolute;top:-3px;right:-3px;width:7px;height:7px;border-radius:50%;
+  background:var(--warm);box-shadow:0 0 8px var(--warm);display:none;
+}
+#nav button.alert .dot{display:block;}
+
+/* ---------- 热区 ---------- */
+#zones{position:absolute;inset:0;z-index:6;}
+.zone{
+  position:absolute;border:1px solid transparent;border-radius:14px;
+  cursor:pointer;transition:.25s;
+}
+.zone:active{background:rgba(169,201,230,.14);border-color:rgba(169,201,230,.6);}
+.zone .zl{
+  position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);
+  font-size:12px;color:var(--cold);white-space:nowrap;
+  background:rgba(8,14,24,.86);border:1px solid var(--line);
+  padding:4px 10px;border-radius:20px;pointer-events:none;
+  animation:zlb 2.6s ease-in-out infinite;
+}
+@keyframes zlb{0%,100%{opacity:.55;transform:translateX(-50%) translateY(0);}50%{opacity:1;transform:translateX(-50%) translateY(-3px);}}
+.zone.done{opacity:.32;}
+
+/* ---------- 自由查看提示 ---------- */
+#freeHint{
+  position:absolute;left:50%;bottom:26px;transform:translate(-50%,10px);
+  z-index:35;opacity:0;pointer-events:none;transition:.4s;
+  font-size:12.5px;letter-spacing:2px;color:var(--cold-dim);
+  background:rgba(10,18,30,.8);border:1px solid var(--line);
+  padding:9px 20px;border-radius:22px;white-space:nowrap;
+  backdrop-filter:blur(8px);
+}
+#freeHint.on{opacity:1;transform:translate(-50%,0);}
+
+/* ---------- 对话框 ---------- */
+#dlg{
+  position:absolute;left:12px;right:12px;bottom:16px;z-index:40;
+  background:linear-gradient(180deg, rgba(16,27,42,.95), rgba(9,16,26,.97));
+  border:1px solid var(--line);border-radius:16px;
+  padding:16px 18px 14px;
+  backdrop-filter:blur(10px);
+  box-shadow:0 -4px 40px rgba(0,0,0,.55);
+  opacity:0;transform:translateY(14px);pointer-events:none;
+  transition:.32s cubic-bezier(.2,.8,.3,1);
+}
+#dlg.on{opacity:1;transform:translateY(0);pointer-events:auto;}
+#who{font-size:12px;letter-spacing:3px;color:var(--warm);margin-bottom:9px;opacity:.9;}
+#who.you{color:var(--cold);}
+#who.none{display:none;}
+#line{font-size:15.5px;line-height:1.95;color:var(--ink);letter-spacing:.3px;min-height:2em;white-space:pre-wrap;}
+#next{
+  text-align:right;font-size:11px;color:var(--cold-dim);margin-top:6px;
+  letter-spacing:1px;animation:bk 1.6s infinite;
+}
+@keyframes bk{0%,100%{opacity:.35;}50%{opacity:.9;}}
+#opts{display:flex;flex-direction:column;gap:9px;margin-top:14px;}
+.opt{
+  width:100%;text-align:left;font-family:inherit;
+  background:rgba(22,36,54,.9);border:1px solid var(--line);
+  color:var(--ink);font-size:14.5px;line-height:1.5;
+  padding:12px 14px;border-radius:11px;cursor:pointer;transition:.16s;
+}
+.opt:active{background:rgba(70,104,140,.72);border-color:rgba(169,201,230,.55);transform:scale(.985);}
+
+/* ---------- 获得碎片弹层 ---------- */
+#pieceGet{
+  position:absolute;inset:0;z-index:70;display:none;
+  align-items:center;justify-content:center;
+  background:radial-gradient(ellipse at center, rgba(8,14,24,.86), rgba(2,5,10,.97));
+  padding:24px;opacity:0;transition:opacity .4s;
+}
+#pieceGet.on{display:flex;opacity:1;}
+.pg-inner{width:100%;max-width:340px;text-align:center;}
+.pg-frame{
+  position:relative;width:100%;padding-top:62%;
+  border-radius:14px;overflow:hidden;margin-bottom:20px;
+  border:1px solid rgba(169,201,230,.32);
+  box-shadow:0 0 40px rgba(120,170,220,.22), inset 0 0 60px rgba(0,0,0,.5);
+  animation:pgIn 1.1s cubic-bezier(.2,.9,.3,1);
+}
+@keyframes pgIn{
+  0%{opacity:0;transform:scale(.9);filter:blur(14px) brightness(2);}
+  60%{filter:blur(2px) brightness(1.15);}
+  100%{opacity:1;transform:scale(1);filter:blur(0) brightness(1);}
+}
+.pg-frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;}
+.pg-frame::after{
+  content:"";position:absolute;inset:0;
+  background:linear-gradient(180deg, transparent 55%, rgba(6,11,19,.85));
+}
+.pg-tag{
+  position:absolute;left:0;right:0;bottom:10px;z-index:2;
+  font-size:10.5px;letter-spacing:4px;color:var(--cold);opacity:.8;
+}
+.pg-name{
+  font-size:19px;letter-spacing:5px;color:var(--ink);margin-bottom:14px;
+  animation:fadeUp .7s .35s both;
+}
+.pg-text{
+  font-size:13.5px;line-height:2;color:#c3d0e0;text-align:left;
+  padding:0 6px;margin-bottom:26px;
+  animation:fadeUp .8s .5s both;
+}
+@keyframes fadeUp{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:translateY(0);}}
+.pg-btn{
+  font-family:inherit;background:linear-gradient(180deg,#2b4763,#1b2c40);
+  border:1px solid rgba(169,201,230,.4);color:var(--cold);
+  font-size:14px;letter-spacing:4px;padding:12px 40px;border-radius:30px;cursor:pointer;
+  animation:fadeUp .7s .7s both;
+}
+.pg-btn:active{transform:scale(.96);}
+
+/* ---------- 面板 ---------- */
+.panel{
+  position:absolute;inset:0;z-index:60;display:none;
+  background:rgba(3,7,13,.93);backdrop-filter:blur(12px);
+  flex-direction:column;opacity:0;transition:opacity .3s;
+}
+.panel.on{display:flex;opacity:1;}
+.p-head{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:18px 18px 12px;border-bottom:1px solid var(--line);
+  flex:0 0 auto;
+}
+.p-title{font-size:15px;letter-spacing:5px;color:var(--cold);}
+.p-close{
+  font-family:inherit;background:none;border:1px solid var(--line);
+  color:var(--muted);font-size:13px;padding:6px 14px;border-radius:20px;cursor:pointer;
+}
+.p-body{flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:16px 16px 30px;}
+
+/* 拼图板 */
+#puzzleWrap{display:flex;flex-direction:column;align-items:center;gap:14px;}
+#board{
+  position:relative;width:100%;max-width:340px;
+  padding-top:133.3333%;  /* 1344:1792 */
+  border-radius:12px;overflow:hidden;
+  background:
+    repeating-linear-gradient(45deg, rgba(255,255,255,.018) 0 8px, transparent 8px 16px),
+    rgba(8,15,25,.9);
+  border:1px solid rgba(169,201,230,.18);
+  box-shadow:inset 0 0 50px rgba(0,0,0,.7);
+  transition:box-shadow .8s;
+}
+#board.whole{box-shadow:0 0 60px rgba(150,200,240,.35), inset 0 0 0 rgba(0,0,0,0);}
+.slot{
+  position:absolute;overflow:hidden;
+  background:rgba(22,36,54,.55);
+  border:1px solid rgba(120,155,190,.13);
+  border-radius:5px;
+  transition:border-radius .9s .3s, border-color .5s, box-shadow .5s;
+  box-shadow:inset 0 0 16px rgba(0,0,0,.6);
+}
+.slot .num{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font-size:15px;color:rgba(140,170,200,.3);letter-spacing:2px;
+}
+.slot img{
+  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
+  opacity:0;transform:scale(1.06);filter:blur(8px) brightness(1.4);
+  transition:opacity .9s, transform 1.1s, filter 1.1s;
+}
+.slot.got{border-color:rgba(169,201,230,.28);box-shadow:inset 0 0 10px rgba(0,0,0,.35);}
+.slot.got img{opacity:1;transform:scale(1);filter:blur(0) brightness(1);}
+.slot.got .num{display:none;}
+#board.whole .slot{border-radius:0;border-color:transparent;box-shadow:none;}
+#board.whole .slot img{transition-delay:.2s;}
+#puzzleHint{font-size:12px;color:var(--muted);letter-spacing:2px;text-align:center;}
+#puzzleProgress{font-size:13px;color:var(--cold);letter-spacing:3px;}
+
+/* 碎片清单 */
+.plist{display:flex;flex-direction:column;gap:10px;margin-top:18px;width:100%;max-width:400px;}
+.pitem{
+  background:rgba(14,24,38,.72);border:1px solid var(--line);border-radius:11px;
+  padding:12px 14px;
+}
+.pitem .h{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;}
+.pitem .n{font-size:13.5px;color:var(--cold);letter-spacing:2px;}
+.pitem .s{font-size:11px;color:var(--cold-dim);letter-spacing:1px;}
+.pitem .t{font-size:12.5px;line-height:1.85;color:#a9b8cb;}
+.pitem.locked .n{color:#3f5266;}
+.pitem.locked .t{color:#33445a;font-style:normal;}
+
+/* 支线 / 彩蛋 */
+.sitem{
+  background:rgba(14,24,38,.72);border:1px solid var(--line);border-radius:11px;
+  padding:14px;margin-bottom:11px;
+}
+.sitem .sn{font-size:13.5px;color:var(--warm);letter-spacing:2px;margin-bottom:8px;}
+.sitem .st{font-size:12.5px;line-height:1.9;color:#b0bfd0;}
+.sitem .se{margin-top:10px;padding-top:9px;border-top:1px dashed rgba(169,201,230,.16);font-size:11.5px;color:var(--cold-dim);letter-spacing:1px;}
+.empty{text-align:center;color:#43566b;font-size:13px;padding:44px 0;letter-spacing:2px;line-height:2;}
+
+/* 收音机 */
+#radioBtn{
+  margin:22px auto 0;display:none;align-items:center;gap:10px;
+  background:linear-gradient(180deg, rgba(40,62,86,.9), rgba(22,36,54,.95));
+  border:1px solid rgba(231,178,115,.42);border-radius:30px;
+  padding:12px 26px;cursor:pointer;font-family:inherit;
+  color:var(--warm);font-size:13px;letter-spacing:3px;
+  box-shadow:0 0 26px rgba(231,178,115,.18);
+  animation:glow 2.4s ease-in-out infinite;
+}
+@keyframes glow{0%,100%{box-shadow:0 0 20px rgba(231,178,115,.12);}50%{box-shadow:0 0 34px rgba(231,178,115,.34);}}
+#radioBtn.show{display:inline-flex;}
+#radioBtn.dim{
+  display:inline-flex;color:#5d6d80;border-color:rgba(120,150,180,.22);
+  box-shadow:none;animation:none;background:rgba(14,24,38,.6);
+}
+#radioBtn .ic{font-size:15px;}
+
+#radioModal{
+  position:absolute;inset:0;z-index:85;display:none;
+  align-items:center;justify-content:center;flex-direction:column;
+  background:rgba(2,5,10,.975);opacity:0;transition:opacity .5s;
+}
+#radioModal.on{display:flex;opacity:1;}
+
+/* 复古收音机 */
+#radio{
+  position:relative;width:min(74vw,300px);cursor:pointer;
+  transition:transform .3s;
+}
+#radio:active{transform:scale(.985);}
+.r-antenna{
+  position:absolute;right:16%;top:-58px;width:2px;height:62px;
+  background:linear-gradient(180deg,#c8d4e0,#7d8ea0);
+  transform:rotate(18deg);transform-origin:bottom center;border-radius:2px;
+  opacity:.75;
+}
+.r-antenna::after{
+  content:"";position:absolute;top:-4px;left:-2px;width:6px;height:6px;
+  border-radius:50%;background:#cfdae6;
+}
+.r-body{
+  position:relative;border-radius:14px;padding:16px;
+  background:
+    linear-gradient(165deg,#8a5a34 0%,#6d4426 30%,#55341d 62%,#3d2414 100%);
+  box-shadow:
+    inset 0 2px 3px rgba(255,220,180,.22),
+    inset 0 -8px 22px rgba(0,0,0,.55),
+    0 22px 46px rgba(0,0,0,.72);
+  border:1px solid rgba(40,24,12,.9);
+}
+.r-body::before{
+  content:"";position:absolute;inset:0;border-radius:14px;pointer-events:none;
+  background:repeating-linear-gradient(96deg, rgba(0,0,0,.11) 0 2px, transparent 2px 5px);
+  opacity:.5;
+}
+.r-top{
+  display:flex;align-items:center;justify-content:space-between;
+  margin-bottom:12px;position:relative;z-index:2;
+}
+.r-brand{font-size:8.5px;letter-spacing:4px;color:rgba(255,226,190,.5);}
+.r-led{
+  width:9px;height:9px;border-radius:50%;background:#5a2a20;
+  box-shadow:inset 0 0 3px rgba(0,0,0,.8);transition:.5s;
+}
+#radio.playing .r-led{
+  background:#ff5e3a;box-shadow:0 0 12px #ff5e3a, 0 0 24px rgba(255,94,58,.5);
+  animation:led 2.2s ease-in-out infinite;
+}
+@keyframes led{0%,100%{opacity:1;}50%{opacity:.55;}}
+.r-face{display:flex;gap:12px;position:relative;z-index:2;}
+.r-speaker{
+  flex:0 0 46%;height:104px;border-radius:8px;
+  background:
+    radial-gradient(circle at 30% 22%, rgba(255,225,180,.16), transparent 62%),
+    repeating-linear-gradient(0deg, #2a1a0f 0 2px, #4a2c17 2px 4px),
+    #2a1a0f;
+  border:1px solid rgba(24,14,8,.9);
+  box-shadow:inset 0 0 18px rgba(0,0,0,.85);
+  position:relative;overflow:hidden;
+}
+.r-speaker .wave{
+  position:absolute;left:0;bottom:0;width:100%;height:0;
+  background:linear-gradient(0deg, rgba(255,150,80,.34), transparent);
+  transition:height .22s;
+}
+#radio.playing .r-speaker .wave{animation:wv 1.05s ease-in-out infinite alternate;}
+@keyframes wv{from{height:8%;}to{height:82%;}}
+.r-panel{flex:1;display:flex;flex-direction:column;justify-content:space-between;}
+.r-dial{
+  position:relative;height:44px;border-radius:6px;
+  background:linear-gradient(180deg,#d8c9a8,#b9a888);
+  border:1px solid rgba(30,18,10,.85);
+  box-shadow:inset 0 2px 8px rgba(60,40,20,.55);
+  overflow:hidden;
+}
+.r-dial .ticks{
+  position:absolute;inset:0;
+  background:repeating-linear-gradient(90deg, rgba(60,40,22,.55) 0 1px, transparent 1px 9px);
+  opacity:.7;
+}
+.r-dial .band{
+  position:absolute;left:7px;right:7px;top:50%;transform:translateY(-50%);
+  font-size:7px;letter-spacing:2px;color:rgba(60,40,22,.65);
+  display:flex;justify-content:space-between;
+}
+.r-dial .needle{
+  position:absolute;top:4px;bottom:4px;left:12%;width:2px;
+  background:#c0362b;box-shadow:0 0 5px rgba(192,54,43,.8);
+  transition:left .1s linear;
+}
+#radio.playing .r-dial .needle{animation:nd 7s linear infinite;}
+@keyframes nd{from{left:12%;}to{left:88%;}}
+.r-knobs{display:flex;gap:10px;justify-content:flex-end;}
+.r-knob{
+  width:26px;height:26px;border-radius:50%;
+  background:radial-gradient(circle at 34% 28%, #d9c4a2, #6b4a2a 62%, #33200f);
+  border:1px solid rgba(20,12,6,.9);
+  box-shadow:inset 0 -2px 5px rgba(0,0,0,.6), 0 2px 5px rgba(0,0,0,.5);
+  position:relative;
+}
+.r-knob::after{
+  content:"";position:absolute;left:50%;top:4px;width:1.5px;height:8px;
+  background:rgba(30,18,8,.8);transform:translateX(-50%);
+}
+#radio.playing .r-knob{animation:kn 12s linear infinite;}
+@keyframes kn{from{transform:rotate(0);}to{transform:rotate(360deg);}}
+.r-foot{
+  display:flex;justify-content:space-between;align-items:center;
+  margin-top:11px;position:relative;z-index:2;
+  font-size:8px;letter-spacing:2px;color:rgba(255,226,190,.38);
+}
+.r-note{
+  margin-top:26px;font-size:11.5px;letter-spacing:2px;color:var(--cold-dim);
+  text-align:center;transition:.4s;max-width:84vw;
+}
+#radioClose{
+  margin-top:20px;font-family:inherit;background:none;
+  border:1px solid rgba(120,150,180,.3);color:var(--muted);
+  font-size:12px;padding:8px 24px;border-radius:20px;cursor:pointer;letter-spacing:2px;
+}
+
+/* ---------- 标题 ---------- */
+#titleScreen{
+  position:absolute;inset:0;z-index:90;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  background:radial-gradient(ellipse at 50% 42%, #121d2c 0%, #04070c 82%);
+  padding:32px;text-align:center;transition:opacity .9s;
+}
+#titleScreen h1{
+  font-size:34px;letter-spacing:12px;font-weight:500;color:#e6eefa;
+  text-indent:12px;margin-bottom:8px;
+  text-shadow:0 0 30px rgba(140,190,240,.5), 0 0 80px rgba(120,160,220,.25);
+  animation:tf 2.4s ease-in-out infinite alternate;
+}
+@keyframes tf{from{text-shadow:0 0 24px rgba(140,190,240,.35);}to{text-shadow:0 0 42px rgba(160,200,245,.65);}}
+#titleScreen .sub{font-size:10px;letter-spacing:7px;color:#5e7590;margin-bottom:44px;text-indent:7px;}
+#titleScreen p{font-size:13px;line-height:2.2;color:#93a6bd;max-width:330px;margin-bottom:52px;}
+.go{
+  font-family:inherit;background:rgba(255,255,255,.02);
+  border:1px solid rgba(169,201,230,.45);color:#cde1f2;
+  font-size:14px;letter-spacing:6px;padding:14px 42px;border-radius:32px;
+  cursor:pointer;text-indent:6px;transition:.3s;
+}
+.go:active{background:rgba(169,201,230,.14);transform:scale(.97);}
+#titleScreen .credit{
+  position:absolute;bottom:26px;font-size:10px;letter-spacing:3px;color:#2e3d4f;
+}
+
+/* ---------- 结局 ---------- */
+#ending{
+  position:absolute;inset:0;z-index:95;display:none;
+  flex-direction:column;align-items:center;justify-content:center;
+  background:radial-gradient(ellipse at 50% 40%, #101a26 0%, #03060a 85%);
+  padding:34px;text-align:center;
+}
+#ending.on{display:flex;}
+#ending h2{
+  font-size:22px;letter-spacing:8px;color:#dfe9f5;margin-bottom:22px;font-weight:500;
+  opacity:0;animation:fadeUp 1.2s .2s forwards;
+}
+#ending p{
+  font-size:14px;line-height:2.3;color:#b4c3d4;max-width:340px;
+  white-space:pre-wrap;opacity:0;animation:fadeUp 1.2s .8s forwards;
+}
+#ending .fin{
+  margin-top:30px;font-size:10.5px;letter-spacing:5px;color:#5a6d82;
+  opacity:0;animation:fadeUp 1.2s 1.6s forwards;
+}
+
+/* toast */
+#toast{
+  position:absolute;left:50%;top:64px;transform:translate(-50%,-12px);
+  z-index:100;background:rgba(12,24,38,.95);border:1px solid rgba(231,178,115,.45);
+  color:var(--warm);font-size:12px;letter-spacing:2px;padding:9px 18px;border-radius:20px;
+  opacity:0;pointer-events:none;transition:.4s;white-space:nowrap;
+  box-shadow:0 0 24px rgba(231,178,115,.18);
+}
+#toast.on{opacity:1;transform:translate(-50%,0);}
+
+.hidden{display:none !important;}
+@media (max-width:380px){
+  #line{font-size:14.5px;}
+  .opt{font-size:13.5px;padding:11px 12px;}
+  #titleScreen h1{font-size:29px;letter-spacing:9px;}
+}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="ambient"></div>
+  <div id="frame">
+    <div id="bg" class="none"></div>
+    <div id="veil"></div>
+    <div id="zones"></div>
+  </div>
+  <canvas id="snow"></canvas>
+
+  <div id="hud" class="hidden">
+    <div id="sceneTitle">落雪酒馆</div>
+    <div id="nav">
+      <button data-panel="pMain">主线<span class="dot"></span></button>
+      <button data-panel="pSide">支线<span class="dot"></span></button>
+      <button data-panel="pCollect">收集<span class="dot"></span></button>
+    </div>
+  </div>
+
+  <div id="dlg">
+    <div id="who"></div>
+    <div id="line"></div>
+    <div id="next">▼</div>
+    <div id="opts"></div>
+  </div>
+
+  <!-- 获得碎片 -->
+  <div id="pieceGet">
+    <div class="pg-inner">
+      <div class="pg-frame">
+        <img id="pgImg" alt="">
+        <div class="pg-tag">记忆碎片</div>
+      </div>
+      <div class="pg-name" id="pgName"></div>
+      <div class="pg-text" id="pgText"></div>
+      <button class="pg-btn" id="pgOk">收 下</button>
+    </div>
+  </div>
+
+  <!-- 主线：拼图 -->
+  <div class="panel" id="pMain">
+    <div class="p-head">
+      <div class="p-title">主线 · 拼合记忆</div>
+      <button class="p-close" data-close>关闭</button>
+    </div>
+    <div class="p-body">
+      <div id="puzzleWrap">
+        <div id="board"></div>
+        <div id="puzzleProgress">0 / 8</div>
+        <div id="puzzleHint">集齐所有记忆碎片，画面才会完整。</div>
+        <div class="plist" id="pList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 支线 -->
+  <div class="panel" id="pSide">
+    <div class="p-head">
+      <div class="p-title">支线 · 拾遗</div>
+      <button class="p-close" data-close>关闭</button>
+    </div>
+    <div class="p-body" id="sideBody"></div>
+  </div>
+
+  <!-- 收集进度 -->
+  <div class="panel" id="pCollect">
+    <div class="p-head">
+      <div class="p-title">收集进度</div>
+      <button class="p-close" data-close>关闭</button>
+    </div>
+    <div class="p-body" id="collectBody"></div>
+  </div>
+
+  <!-- 收音机 -->
+  <div id="radioModal">
+    <div id="radio">
+      <div class="r-antenna"></div>
+      <div class="r-body">
+        <div class="r-top">
+          <div class="r-brand">L U O X U E</div>
+          <div class="r-led"></div>
+        </div>
+        <div class="r-face">
+          <div class="r-speaker"><div class="wave"></div></div>
+          <div class="r-panel">
+            <div class="r-dial">
+              <div class="ticks"></div>
+              <div class="band"><span>88</span><span>98</span><span>108</span></div>
+              <div class="needle"></div>
+            </div>
+            <div class="r-knobs">
+              <div class="r-knob"></div>
+              <div class="r-knob"></div>
+            </div>
+          </div>
+        </div>
+        <div class="r-foot">
+          <span>AM · FM</span>
+          <span>— 白舟，留</span>
+        </div>
+      </div>
+    </div>
+    <div class="r-note" id="radioNote">轻触收音机，听听里面留下了什么。</div>
+    <button id="radioClose">收起</button>
+  </div>
+
+  <!-- 标题 -->
+  <div id="titleScreen">
+    <h1>落雪酒馆</h1>
+    <div class="sub">A TAVERN IN THE SNOW</div>
+    <p>雪下了很久。<br>
+      你推门的时候，屋里的暖光涌出来，扑在脸上。<br>
+      有人抬起头看你，眼神空空的——<br>
+      像是被人拿走了一整个冬天。</p>
+    <button class="go" id="startBtn">推 门 进 去</button>
+    <div class="credit">记忆碎片 · 共八块</div>
+  </div>
+
+  <!-- 结局 -->
+  <div id="ending">
+    <h2 id="endTitle"></h2>
+    <p id="endText"></p>
+    <div class="fin" id="endFin"></div>
+    <button class="go" id="endBtn" style="margin-top:34px;display:none;">打开收音机</button>
+  </div>
+
+  <div id="freeHint">点一点画面上还没看清的地方</div>
+  <div id="toast"></div>
+  <audio id="voice" src="assets/voice.mp3" preload="none"></audio>
+</div>
+
+<script>
+/* ===================================================================
+ * 落雪酒馆
+ * 纯原生 HTML + CSS + JS，无依赖，双击 index.html 即可游玩。
+ * 素材：assets/ 目录（原图切片 + 可选录音 voice.mp3）
+ * =================================================================== */
+const $ = id => document.getElementById(id);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+/* ---------------- 碎片数据 ---------------- */
+const PIECES = {
+  1:{ name:'冷掉的咖啡',
+      text:'有个人总习惯提前备好一杯咖啡，等它慢慢凉下来。他不喜欢催促，只是安静陪着对面失神的人，不吵不闹，把所有情绪都压在沉默里。',
+      pos:{l:61.7560,t:30.4129,w:15.2530,h:25.3906} },
+  2:{ name:'浅色围巾',
+      text:'是很软的料子，带着淡淡的甜气息。曾经有人亲手整理好它，细心地绕在另一个人的颈间，笑容轻轻的。',
+      pos:{l:39.4345,t:0,w:22.3214,h:55.8036} },
+  3:{ name:'吧台沉默的少年',
+      text:'他的眉眼有种莫名的熟悉感，安静得像融在阴影里。明明只是远远一瞥，却让你心底莫名一动，这个人好像和所有故事紧紧连在一起。',
+      pos:{l:61.7560,t:0,w:38.2440,h:30.4129} },
+  4:{ name:'风雪里的目光',
+      text:'他说他记得雪，记得有个人一直在旁边，不说话，也不走。说这话的时候，他看着门外，眼里是空空的风雪。',
+      pos:{l:77.0089,t:30.4129,w:22.9911,h:13.1138} },
+  5:{ name:'落雪的肩头',
+      text:'深色大衣上落了很厚的雪。他走过雪地，一步一个浅坑，没有人替他拍掉，他好像也习惯了。',
+      pos:{l:0,t:0,w:39.4345,h:55.8036} },
+  6:{ name:'星火相拥',
+      text:'两支细小的火花靠在一起，光重叠的那一瞬间，整片雪都亮了。很短，短得像一句没说出口的话。',
+      pos:{l:0,t:55.8036,w:77.0089,h:44.1964} },
+  7:{ name:'浸凉的蓝围巾',
+      text:'织物浸着冬日的凉意。它曾经被谁仔细地绕过、系好，颜色被洗得很淡，边角磨白。是一段没能走到最后的温柔。',
+      pos:{l:77.0089,t:43.5268,w:22.9911,h:12.2768} },
+  8:{ name:'无声陪伴',
+      text:'小白兔靠在他身侧。没有人说话，它也不会说话。可漫长沉默的时光里，好像一直是它在陪着。',
+      pos:{l:77.0089,t:55.8036,w:22.9911,h:44.1964} },
+};
+const ORDER = [1,2,3,4,5,6,7,8];
+/* 图片路径：单文件版会替换掉这一行 */
+const PIECE_SRC = id => `assets/piece${id}.webp`;
+
+/* ---------------- 支线数据 ---------------- */
+const SIDES = {
+  s1:{ name:'半张字条', egg:'雪痕', eggText:'一缕淡雪色的光影，像落在肩头的落雪。',
+       text:'你沿着街边往前走，街角有个身影一闪而过。追过去，只捡到被风卷落在台阶上的半张字条。字迹淡淡的，只写了半句：\n\n“今年的雪，应该会比去年来得早。”\n\n白舟盯着它看了很久，什么都想不起来，只是指尖轻轻发颤。字条很快在风里卷起，散了。',
+       whisper:'有人年年盼雪，却忘了和谁一起等。' },
+  s2:{ name:'褪色票据', egg:'温杯', eggText:'一小团暖咖啡色的微光。',
+       text:'你停下来轻声问他，脚下飘来一张泛黄的票据。是很久以前的饮品小票，日期模糊，上面勾选了一杯不加糖的热饮。\n\n白舟看着它，眉头微微蹙起，心底浮起一点很微弱的暖意，却抓不住。你把它收好。',
+       whisper:'习惯等一杯凉下来的饮品，也习惯安静等人。' },
+  s3:{ name:'断掉的发绳', egg:'软絮', eggText:'一点奶白色、柔软的絮状微光。',
+       text:'巷子尽头的墙根下，露出一小截浅色。你捡起来，是一根已经松了弹力、磨损发白的发绳。料子软软的，还留着一点淡淡的甜香。\n\n白舟望着它，情绪很平和，没有刺痛，只是空落落的。他说不出这是谁的。',
+       whisper:'甜意会消散，可是触感会留在记忆里。' },
+};
+
+/* ---------------- 状态 ---------------- */
+const S = {
+  owned: new Set(),
+  sides: new Set(),
+  eggs: new Set(),
+  seenEggHint: false,
+  finished: false,
+  playCount: 0,
+};
+
+/* 支线 / 彩蛋进度会记在本机，重玩不会丢 */
+const STORE_KEY = 'luoxue-tavern-side-v1';
+function loadSideProgress(){
+  try{
+    const raw = localStorage.getItem(STORE_KEY);
+    if(!raw) return;
+    const o = JSON.parse(raw);
+    (o.sides || []).forEach(k => { if(SIDES[k]) S.sides.add(k); });
+    (o.eggs || []).forEach(k => S.eggs.add(k));
+  }catch(e){ /* 无痕模式等场景下静默失败 */ }
+}
+function saveSideProgress(){
+  try{
+    localStorage.setItem(STORE_KEY, JSON.stringify({sides:[...S.sides], eggs:[...S.eggs]}));
+  }catch(e){}
+}
+
+/* ===================================================================
+ * 画幅（3:4 完整显示，绝不裁切画面）
+ * =================================================================== */
+function layoutFrame(){
+  const stage = $('stage'), frame = $('frame');
+  const W = stage.clientWidth, H = stage.clientHeight;
+  const RATIO = 1344 / 1792;
+  let w = W, h = w / RATIO;
+  const maxH = H;
+  if(h > maxH){ h = maxH; w = h * RATIO; }
+  frame.style.width = w + 'px';
+  frame.style.height = h + 'px';
+}
+window.addEventListener('resize', layoutFrame);
+window.addEventListener('orientationchange', ()=>setTimeout(layoutFrame, 200));
+
+/* ===================================================================
+ * 雪
+ * =================================================================== */
+(function snowLayer(){
+  const cv = $('snow'), ctx = cv.getContext('2d');
+  let W, H, flakes = [];
+  function resize(){
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = cv.clientWidth; H = cv.clientHeight;
+    cv.width = W * dpr; cv.height = H * dpr;
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    const n = Math.round(W * H / 9000);
+    flakes = Array.from({length:n}, () => newFlake(true));
+  }
+  function newFlake(rand){
+    return {
+      x: Math.random()*W,
+      y: rand ? Math.random()*H : -10,
+      r: Math.random()*1.9 + .5,
+      vy: Math.random()*.5 + .18,
+      vx: (Math.random()-.5)*.28,
+      a: Math.random()*.5 + .28,
+      ph: Math.random()*Math.PI*2,
+    };
+  }
+  function tick(){
+    ctx.clearRect(0,0,W,H);
+    for(const f of flakes){
+      f.ph += .012;
+      f.x += f.vx + Math.sin(f.ph)*.22;
+      f.y += f.vy;
+      if(f.y > H+8 || f.x < -20 || f.x > W+20) Object.assign(f, newFlake(false));
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r, 0, Math.PI*2);
+      ctx.fillStyle = 'rgba(226,240,255,' + f.a + ')';
+      ctx.fill();
+    }
+    requestAnimationFrame(tick);
+  }
+  window.addEventListener('resize', resize);
+  resize(); tick();
+})();
+
+/* ===================================================================
+ * 对话引擎
+ * =================================================================== */
+const D = {
+  q: [], i: 0, resolve: null, typing: false, timer: null, full: '',
+  show(){
+    const cur = this.q[this.i];
+    $('who').textContent = cur.who || '';
+    $('who').className = cur.who === '你' ? 'you' : (cur.who ? '' : 'none');
+    $('dlg').classList.add('on');
+    $('opts').innerHTML = '';
+    $('next').style.visibility = 'hidden';
+    // 打字机
+    this.full = cur.text;
+    let n = 0;
+    $('line').textContent = '';
+    this.typing = true;
+    clearInterval(this.timer);
+    this.timer = setInterval(()=>{
+      n += 2;
+      $('line').textContent = this.full.slice(0, n);
+      if(n >= this.full.length){ this.finishTyping(); }
+    }, 18);
+  },
+  finishTyping(){
+    clearInterval(this.timer);
+    this.typing = false;
+    $('line').textContent = this.full;
+    if(this.i < this.q.length - 1) $('next').style.visibility = 'visible';
+    if(this.i === this.q.length - 1 && this.resolve) this.showNextHint();
+  },
+  showNextHint(){
+    // 最后一句：如果是纯叙述，需要点击结束
+    $('next').style.visibility = 'visible';
+  },
+  next(){
+    if(this.typing){ this.finishTyping(); return; }
+    if(this.i < this.q.length - 1){
+      this.i++; this.show();
+    } else {
+      const r = this.resolve;
+      this.resolve = null;
+      $('dlg').classList.remove('on');
+      if(r) setTimeout(r, 220);
+    }
+  },
+};
+function say(lines){
+  return new Promise(res=>{
+    D.q = lines; D.i = 0; D.resolve = res;
+    D.show();
+  });
+}
+function pick(opts){
+  return new Promise(res=>{
+    if(D.typing) D.finishTyping();
+    const box = $('opts');
+    box.innerHTML = '';
+    $('who').textContent = '';
+    $('who').className = 'none';
+    $('dlg').classList.add('on');
+    opts.forEach(o=>{
+      const b = document.createElement('button');
+      b.className = 'opt';
+      b.textContent = o.label;
+      b.onclick = e => {
+        e.stopPropagation();
+        box.innerHTML = '';
+        $('next').style.visibility = 'hidden';
+        $('dlg').classList.remove('on');
+        setTimeout(()=>res(o), 200);
+      };
+      box.appendChild(b);
+    });
+    $('next').style.visibility = 'hidden';
+  });
+}
+$('dlg').addEventListener('click', e=>{
+  if(e.target.closest('#opts')) return;
+  D.next();
+});
+
+/* ===================================================================
+ * 碎片
+ * =================================================================== */
+function renderBoard(){
+  const board = $('board');
+  board.innerHTML = '';
+  ORDER.forEach(id=>{
+    const p = PIECES[id];
+    const d = document.createElement('div');
+    d.className = 'slot' + (S.owned.has(id) ? ' got' : '');
+    d.dataset.id = id;
+    d.style.cssText = `left:${p.pos.l}%;top:${p.pos.t}%;width:${p.pos.w}%;height:${p.pos.h}%;`;
+    d.innerHTML = `<div class="num">${String(id).padStart(2,'0')}</div>
+                   <img src="${PIECE_SRC(id)}" alt="">`;
+    board.appendChild(d);
+  });
+  $('puzzleProgress').textContent = S.owned.size + ' / 8';
+  if(S.owned.size === 8){
+    board.classList.add('whole');
+    $('puzzleHint').textContent = '画面完整了。';
+  } else {
+    board.classList.remove('whole');
+    $('puzzleHint').textContent = '集齐所有记忆碎片，画面才会完整。';
+  }
+  renderList();
+}
+function renderList(){
+  const box = $('pList');
+  box.innerHTML = '';
+  ORDER.forEach(id=>{
+    const p = PIECES[id];
+    const got = S.owned.has(id);
+    const d = document.createElement('div');
+    d.className = 'pitem' + (got ? '' : ' locked');
+    d.innerHTML = `<div class="h">
+        <span class="n">${got ? p.name : '？？？'}</span>
+        <span class="s">${String(id).padStart(2,'0')} · ${got?'已拾得':'未拾得'}</span>
+      </div>
+      <div class="t">${got ? p.text : '这段记忆还藏在雪里。'}</div>`;
+    box.appendChild(d);
+  });
+}
+function takePiece(id){
+  return new Promise(res=>{
+    S.owned.add(id);
+    const p = PIECES[id];
+    $('pgImg').src = PIECE_SRC(id);
+    $('pgName').textContent = p.name;
+    $('pgText').textContent = p.text;
+    const modal = $('pieceGet');
+    modal.classList.add('on');
+    // 重播动画
+    const fr = modal.querySelector('.pg-frame');
+    fr.style.animation = 'none'; void fr.offsetWidth; fr.style.animation = '';
+    renderBoard();
+    const ok = $('pgOk');
+    ok.onclick = () => {
+      modal.classList.remove('on');
+      ok.onclick = null;
+      setTimeout(res, 260);
+    };
+  });
+}
+
+/* ===================================================================
+ * 支线 / 彩蛋
+ * =================================================================== */
+function toast(msg){
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('on');
+  clearTimeout(t._t);
+  t._t = setTimeout(()=>t.classList.remove('on'), 2200);
+}
+function takeSide(key){
+  if(S.sides.has(key)) return;
+  S.sides.add(key);
+  S.eggs.add(SIDES[key].egg);
+  saveSideProgress();
+  document.querySelector('#nav [data-panel="pSide"]').classList.add('alert');
+  renderSide(); renderCollect();
+  toast('支线触发 · ' + SIDES[key].name);
+  setTimeout(()=>toast('获得彩蛋 · ' + SIDES[key].egg), 1200);
+}
+function renderSide(){
+  const box = $('sideBody');
+  const keys = Object.keys(SIDES).filter(k=>S.sides.has(k));
+  if(!keys.length){
+    box.innerHTML = '<div class="empty">还没有拾到支线。<br>沿途走走，有些东西会自己浮出来。</div>';
+    return;
+  }
+  box.innerHTML = keys.map(k=>{
+    const s = SIDES[k];
+    return `<div class="sitem">
+      <div class="sn">${s.name}</div>
+      <div class="st">${s.text.replace(/\n/g,'<br>')}</div>
+      <div class="se">彩蛋 · ${s.egg}　“${s.whisper}”</div>
+    </div>`;
+  }).join('');
+}
+function renderCollect(){
+  const box = $('collectBody');
+  const eggKeys = Object.keys(SIDES);
+  const got = eggKeys.filter(k=>S.eggs.has(SIDES[k].egg));
+  let html = '';
+  html += `<div class="sitem">
+      <div class="sn">记忆碎片</div>
+      <div class="st">已拾得 ${S.owned.size} / 8</div>
+    </div>`;
+  html += `<div class="sitem">
+      <div class="sn">拾遗彩蛋</div>
+      <div class="st">已收集 ${got.length} / 3</div>
+      <div class="se">${got.length ? got.map(k=>'◈ ' + SIDES[k].egg).join('　') : '—— 还没有拾到'}</div>
+    </div>`;
+
+  const allEgg = got.length === 3;
+  html += `<div style="text-align:center">`;
+  if(allEgg){
+    html += `<button id="radioBtn" class="show ${S.playCount>0?'':''}"><span class="ic">▮▮</span> 打开收音机</button>`;
+  } else {
+    html += `<button id="radioBtn" class="dim"><span class="ic">▮▮</span> 收音机（${got.length}/3）</button>`;
+  }
+  html += `</div>`;
+
+  if(allEgg && S.finished){
+    html += `<div style="margin-top:16px;font-size:11.5px;line-height:2;color:#5f7ea0;text-align:center;letter-spacing:1px;">
+      收音机里有一段很轻的声音。<br>它不属于任何一块碎片。</div>`;
+  }
+  box.innerHTML = html;
+
+  const rb = $('radioBtn');
+  if(rb){
+    rb.onclick = () => {
+      if(!allEgg){ toast('还差一些东西，收音机没有声音。'); return; }
+      openRadio();
+    };
+  }
+}
+
+/* ===================================================================
+ * 收音机
+ * =================================================================== */
+const voice = $('voice');
+let radioTried = false;
+
+function openRadio(){
+  $('dlg').classList.remove('on');
+  $('radioModal').classList.add('on');
+  $('radioNote').textContent = '轻触收音机，听听里面留下了什么。';
+  $('radioNote').style.color = '';
+}
+function closeRadio(){
+  voice.pause(); voice.currentTime = 0;
+  $('radio').classList.remove('playing');
+  $('radioModal').classList.remove('on');
+}
+$('radioClose').onclick = closeRadio;
+$('radio').onclick = async ()=>{
+  const r = $('radio');
+  const note = $('radioNote');
+  if(r.classList.contains('playing')){
+    voice.pause();
+    r.classList.remove('playing');
+    note.textContent = '声音停在这里了。';
+    return;
+  }
+  try{
+    voice.currentTime = 0;
+    await voice.play();
+    r.classList.add('playing');
+    S.playCount++;
+    note.textContent = '（白舟的声音，很轻）';
+    note.style.color = '#c9dcf0';
+  }catch(err){
+    r.classList.remove('playing');
+    note.textContent = radioTried
+      ? '还是什么都没有。也许是雪太大，把它盖住了。'
+      : '磁带是空的。这段声音还没有被录进来。';
+    radioTried = true;
+  }
+};
+voice.addEventListener('ended', ()=>{
+  $('radio').classList.remove('playing');
+  $('radioNote').textContent = '录音结束了。';
+});
+voice.addEventListener('error', ()=>{ /* 静默处理，点击时给提示 */ });
+
+/* ===================================================================
+ * 面板
+ * =================================================================== */
+document.querySelectorAll('#nav button').forEach(b=>{
+  b.onclick = ()=>{
+    const id = b.dataset.panel;
+    b.classList.remove('alert');
+    $(id).classList.add('on');
+    if(id === 'pMain') renderBoard();
+    if(id === 'pSide') renderSide();
+    if(id === 'pCollect') renderCollect();
+  };
+});
+document.querySelectorAll('[data-close]').forEach(b=>{
+  b.onclick = ()=> b.closest('.panel').classList.remove('on');
+});
+document.querySelectorAll('.panel').forEach(p=>{
+  p.addEventListener('click', e=>{ if(e.target === p) p.classList.remove('on'); });
+});
+
+/* ===================================================================
+ * 场景
+ * =================================================================== */
+function setScene(name, title){
+  const bg = $('bg');
+  bg.className = '';
+  bg.classList.add(name);
+  $('stage').classList.remove('scene-cafe','scene-street','scene-none');
+  $('stage').classList.add('scene-' + name);
+  $('sceneTitle').textContent = title || '';
+}
+function clearZones(){ $('zones').innerHTML = ''; }
+function addZone({x,y,w,h,label,done,onClick}){
+  const z = document.createElement('div');
+  z.className = 'zone' + (done ? ' done' : '');
+  z.style.cssText = `left:${x}%;top:${y}%;width:${w}%;height:${h}%;`;
+  z.innerHTML = `<div class="zl">${label}</div>`;
+  z.onclick = onClick;
+  $('zones').appendChild(z);
+  return z;
+}
+
+/* ===================================================================
+ * 剧情
+ * =================================================================== */
+async function startGame(){
+  $('titleScreen').style.opacity = 0;
+  setTimeout(()=>$('titleScreen').classList.add('hidden'), 900);
+  setScene('none','');
+  await wait(700);
+
+  setScene('cafe','落 雪 酒 馆');
+  $('hud').classList.remove('hidden');
+
+  await say([
+    {who:'', text:'这是一家半开着门的酒馆。外头是雪，里头是灯。'},
+    {who:'', text:'吧台后面有人低着头调酒，玻璃和玻璃轻轻碰了一下。'},
+    {who:'', text:'靠里的位置坐着一个人。他没有看你，也没有看别处。'},
+    {who:'你', text:'……他面前那杯咖啡，已经凉了。'},
+  ]);
+
+  // 系统提示
+  await say([
+    {who:'系统', text:'【主线任务 · 拼合记忆】\n八块记忆碎片散落在这场雪里，拾齐它们，画面才会完整。'},
+    {who:'系统', text:'【支线任务】会在沿途随机浮现，不影响主线。\n右上角可以随时查看。'},
+  ]);
+
+  stageOne();
+}
+
+/* -------- 第一轮 -------- */
+async function stageOne(){
+  await say([{who:'你', text:'……我该做点什么。'}]);
+  const c = await pick([
+    {key:'a', label:'小声问一句：你还好吗？'},
+    {key:'b', label:'什么也不说，只是安静地看着他。'},
+    {key:'c', label:'站起身，看看这屋子的别处。'},
+  ]);
+
+  if(c.key === 'a'){
+    await say([
+      {who:'', text:'他没有回答，只是把杯子往你这边推了推。'},
+      {who:'', text:'杯壁早就没了温度，桌面上留下一圈深色的水痕。'},
+    ]);
+    await takePiece(1);
+  } else if(c.key === 'b'){
+    await say([
+      {who:'', text:'你看得很久。久到某一瞬间，他肩上似乎浮起一抹很浅的颜色——'},
+      {who:'', text:'柔软的，像围巾，又像雪。'},
+    ]);
+    await takePiece(2);
+  } else {
+    await say([
+      {who:'', text:'吧台后面，那个人正在倒酒。'},
+      {who:'', text:'动作很轻，几乎没有声音。'},
+      {who:'', text:'雪落在门框外面，他一次也没有抬头。'},
+    ]);
+    await takePiece(3);
+  }
+
+  await say([
+    {who:'', text:'那一瞬间的画面太快了，快得像雪落进掌心就化开。'},
+    {who:'你', text:'……这些好像只是很小的一块。'},
+  ]);
+
+  stageTwo();
+}
+
+/* -------- 第二轮 -------- */
+async function stageTwo(){
+  await say([
+    {who:'白舟', text:'……抱歉。'},
+    {who:'白舟', text:'我好像，把很多事都弄丢了。'},
+    {who:'白舟', text:'你是来找我的吗？'},
+  ]);
+
+  await say([{who:'你', text:'……该问点什么吗。'}]);
+  const c = await pick([
+    {key:'a', label:'试着问他：你还记得什么？'},
+    {key:'b', label:'什么也不问，安静地等。'},
+    {key:'c', label:'起身，走向吧台。'},
+  ]);
+
+  if(c.key === 'a'){
+    await getPiece4();
+    await gotoBar();
+  } else if(c.key === 'c'){
+    await getPiece5();
+    await backToHim();
+  } else {
+    // 自由探索：两块都要拿
+    await say([
+      {who:'', text:'屋子安静下来。门缝里飘进一点雪沫，落到门槛上就没了。'},
+      {who:'', text:'吧台方向，杯子轻轻碰了一下。'},
+      {who:'你', text:'好像……还能再看看。'},
+    ]);
+    let step = 0;
+    while(step < 2){
+      const targets = [];
+      if(!S.owned.has(4)) targets.push({key:'p4', label:'再看看白舟'});
+      if(!S.owned.has(5)) targets.push({key:'p5', label:'去吧台看看'});
+      const s = await pick(targets);
+      if(s.key === 'p4'){ await getPiece4(); }
+      else if(s.key === 'p5'){ await getPiece5(); }
+      step++;
+    }
+  }
+
+  stageThree();
+}
+
+async function getPiece4(){
+  await say([
+    {who:'白舟', text:'我记得雪。'},
+    {who:'白舟', text:'记得有个人一直在旁边，不说话，也不走。'},
+    {who:'', text:'他说这话的时候，目光落向门外。你顺着看过去，那里只有雪。'},
+  ]);
+  await takePiece(4);
+}
+async function getPiece5(){
+  await say([
+    {who:'', text:'你走近吧台。'},
+    {who:'', text:'玻璃窗外，有个穿深色大衣的人从雪里走过，肩头落满了雪，没有打伞。'},
+    {who:'', text:'他很慢地走过去，像在等谁叫住他——'},
+    {who:'', text:'可没有人叫。'},
+  ]);
+  await takePiece(5);
+}
+async function gotoBar(){
+  await say([
+    {who:'你', text:'吧台那边还有个人。我想去看看他。'},
+  ]);
+  if(!S.owned.has(5)) await getPiece5();
+}
+async function backToHim(){
+  await say([
+    {who:'', text:'你回头看了一眼白舟。'},
+    {who:'', text:'他还坐在那里，手指搭在凉掉的杯沿上。'},
+  ]);
+  if(!S.owned.has(4)){
+    await say([{who:'你', text:'我还是想知道，他记得什么。'}]);
+    await getPiece4();
+  }
+}
+
+/* -------- 第三轮：出去走走 -------- */
+async function stageThree(){
+  await say([
+    {who:'白舟', text:'我想出去走走。'},
+    {who:'白舟', text:'也许风一吹，会想起点什么。'},
+  ]);
+
+  setScene('street','雪 夜 街 道');
+  await wait(600);
+
+  await say([
+    {who:'', text:'门开的时候，风灌进来。雪下得比刚才更大了。'},
+    {who:'', text:'街上没有人。两侧的店都关了，只有雪在路灯底下慢慢地落。'},
+    {who:'你', text:'他走得很慢，你也就跟着慢下来。'},
+  ]);
+
+  const c = await pick([
+    {key:'a', label:'沿着街边慢慢走，留意路边的店家。'},
+    {key:'b', label:'停下来问他：有没有哪里让你觉得熟悉？'},
+    {key:'c', label:'带他走进前面那条安静的小巷。'},
+  ]);
+
+  if(c.key === 'a'){
+    await say([
+      {who:'', text:'走到一半，他忽然停下。'},
+      {who:'', text:'一家早就打烊的店门口，还挂着几根暗掉的灯线。'},
+      {who:'', text:'他抬头看了很久。'},
+      {who:'白舟', text:'……好像有人在这里笑过。'},
+    ]);
+    await takePiece(6);
+    await sideEvent('s1');
+  } else if(c.key === 'b'){
+    await say([
+      {who:'白舟', text:'……什么都不记得。'},
+      {who:'', text:'说完，他下意识地拉了拉自己的领口。'},
+      {who:'', text:'你这才注意到，他脖子上围着一条蓝色的围巾。'},
+      {who:'', text:'颜色被洗得很淡了，边角有一点磨白。'},
+    ]);
+    await takePiece(7);
+    await sideEvent('s2');
+  } else {
+    await say([
+      {who:'', text:'巷子里没有灯，雪积得很厚，踩上去很响。'},
+      {who:'', text:'走到尽头，墙根下有一团白色的东西。'},
+      {who:'', text:'他先看见的。他弯腰把它捧起来——'},
+      {who:'', text:'是一只小白兔玩偶，被雪盖住了一半。'},
+    ]);
+    await takePiece(8);
+    await sideEvent('s3');
+  }
+
+  await say([
+    {who:'', text:'雪越下越急。'},
+    {who:'白舟', text:'……回去吧。'},
+  ]);
+
+  stageFour();
+}
+
+/* 只要还有没触发的支线，走到这一处就会再浮出来一条 */
+async function maybeSideEvent(){
+  const next = Object.keys(SIDES).find(k => !S.sides.has(k));
+  if(!next) return;
+  await sideEvent(next);
+}
+
+async function sideEvent(key){
+  const s = SIDES[key];
+  await wait(400);
+  await say([
+    {who:'', text: key==='s1' ? '就在这时，街角有个身影一闪而过。你追了过去。'
+                : key==='s2' ? '转身的时候，脚下踩到了什么。你低头。'
+                : '墙边还挂着半截被扯断的东西，在风里晃。'},
+  ]);
+  takeSide(key);
+  await wait(1800);
+}
+
+/* -------- 第四轮：回到酒馆 -------- */
+async function stageFour(){
+  setScene('cafe','酒 馆 门 口');
+  await wait(700);
+
+  await say([
+    {who:'', text:'你们折回去。走了一段，前面有一点暖光——'},
+    {who:'', text:'是刚才那家酒馆，门还开着。'},
+    {who:'', text:'推开门，热气扑面。'},
+    {who:'', text:'吧台后面，那个人抬起头看了你们一眼。'},
+    {who:'', text:'雪地里，两个人蹲着，正在点什么东西。'},
+    {who:'你', text:'白舟站住了。他没有往里走，就站在门口，看着外面。'},
+  ]);
+
+  await say([
+    {who:'', text:'（可以点一点雪地里的他们。）'},
+  ]);
+
+  enterFreeLook();
+}
+
+function enterFreeLook(){
+  clearZones();
+  $('dlg').classList.remove('on');
+  $('freeHint').classList.add('on');
+
+  // 只把还缺的那几块摆出来，点完就补齐
+  const SPOT = {
+    1:{x:62,y:30,w:14,h:14,label:'那只杯子'},
+    2:{x:43,y:38,w:22,h:16,label:'白围巾'},
+    3:{x:62,y:15,w:16,h:13,label:'吧台里的那个人'},
+    6:{x:26,y:58,w:30,h:14,label:'亮起来的仙女棒'},
+    7:{x:77,y:43,w:17,h:11,label:'他脖子上的蓝围巾'},
+    8:{x:79,y:56,w:16,h:14,label:'台阶上的小白兔'},
+  };
+  const defs = Object.keys(SPOT)
+    .map(Number)
+    .filter(id => !S.owned.has(id))
+    .map(id => Object.assign({id}, SPOT[id]));
+
+  defs.forEach(d=>{
+    addZone({
+      x:d.x, y:d.y, w:d.w, h:d.h, label:d.label,
+      done: S.owned.has(d.id),
+      onClick: async ()=>{
+        if(S.owned.has(d.id)){
+          await say([{who:'', text:'这块记忆，你已经记下了。'}]);
+          return;
+        }
+        clearZones();
+        $('freeHint').classList.remove('on');
+        await freeLookPiece(d.id);
+      }
+    });
+  });
+}
+
+async function freeLookPiece(id){
+  if(id === 6){
+    await say([
+      {who:'', text:'白围巾的少年把仙女棒举起来，火苗“啪”地亮了。'},
+      {who:'', text:'旁边那个人伸手，用自己的那支轻轻去碰它。'},
+      {who:'', text:'两簇光靠在一起，整片雪都亮了一瞬。'},
+    ]);
+  } else if(id === 7){
+    await say([
+      {who:'', text:'你在白舟身后，看见了那条蓝围巾。'},
+      {who:'', text:'它被雪打湿了一角，垂在那里，颜色淡得像一段很久以前的冬天。'},
+    ]);
+  } else if(id === 8){
+    await say([
+      {who:'', text:'台阶上放着一只小白兔。'},
+      {who:'', text:'不知道是谁放在那儿的，落了薄薄一层雪。'},
+      {who:'', text:'它就那么安静地靠着，像在等一个人回来。'},
+    ]);
+  } else if(id === 1){
+    await say([
+      {who:'', text:'那只杯子还放在原来的位置。'},
+      {who:'', text:'杯口早就没有热气了，只剩一圈浅浅的水痕。'},
+      {who:'你', text:'有人很早就把它备好了，然后一直等它凉下来。'},
+    ]);
+  } else if(id === 2){
+    await say([
+      {who:'', text:'雪里那个围着白围巾的人正往这边看，眼睛弯着。'},
+      {who:'', text:'围巾被风吹起一角，是很软的料子，带着一点淡淡的甜气息。'},
+      {who:'', text:'他好像想挥手，又忍住了。'},
+    ]);
+  } else if(id === 3){
+    await say([
+      {who:'', text:'吧台里的那个人一直没有出来。'},
+      {who:'', text:'他站在灯下，玻璃瓶在手里轻轻转了一下，动作熟得像做过一千次。'},
+      {who:'你', text:'……那个侧脸，你好像在哪儿见过。'},
+    ]);
+  }
+  await takePiece(id);
+
+  if(S.owned.size >= 8){
+    await maybeSideEvent();
+    await wait(300);
+    finish();
+  } else {
+    await maybeSideEvent();
+    enterFreeLook();
+  }
+}
+
+/* ===================================================================
+ * 结局
+ * =================================================================== */
+async function finish(){
+  clearZones();
+  $('freeHint').classList.remove('on');
+  $('dlg').classList.remove('on');
+  S.finished = true;
+
+  // 打开拼图面板，播放拼合
+  $('pMain').classList.add('on');
+  renderBoard();
+  await wait(900);
+  $('board').classList.add('whole');
+  await wait(2200);
+  $('pMain').classList.remove('on');
+
+  await wait(500);
+  setScene('cafe','落 雪 酒 馆');
+  $('bg').classList.add('deep');
+  $('hud').classList.add('hidden');
+
+  $('endTitle').textContent = '画面完整了';
+  $('endText').textContent =
+    '雪还在下。\n' +
+    '四个人站在同一片雪里，谁也没有说话。\n' +
+    '仙女棒的光很小，只够照亮彼此的脸。\n\n' +
+    '白舟看了很久。\n' +
+    '然后他说——\n\n' +
+    '“我好像，想起来一点了。”';
+  $('endFin').textContent = '主线完成 · 记忆 8 / 8';
+  $('ending').classList.add('on');
+
+  const eb = $('endBtn');
+  if(S.eggs.size === 3){
+    eb.style.display = 'inline-block';
+    eb.textContent = '打开收音机';
+    eb.onclick = () => {
+      $('ending').classList.remove('on');
+      $('hud').classList.remove('hidden');
+      openRadio();
+    };
+    setTimeout(()=>{
+      toast('收集进度里，好像多了一点声音。');
+      document.querySelector('#nav [data-panel="pCollect"]').classList.add('alert');
+    }, 4800);
+  } else {
+    eb.style.display = 'inline-block';
+    eb.textContent = '重新走一遍';
+    eb.onclick = () => location.reload();
+  }
+}
+
+/* ===================================================================
+ * 启动
+ * =================================================================== */
+layoutFrame();
+$('stage').classList.add('scene-none');
+loadSideProgress();
+renderBoard();
+renderSide();
+renderCollect();
+$('startBtn').onclick = ()=>{
+  $('startBtn').disabled = true;
+  startGame();
+};
+</script>
+</body>
+</html>
